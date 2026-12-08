@@ -1,0 +1,2 @@
+# Intentional synthetic secret/PII test fixtures
+tests/rules_integration.rs

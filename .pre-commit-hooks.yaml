@@ -1,0 +1,7 @@
+- id: jpleaks
+  name: jpleaks — Japanese SaaS secret & PII scanner
+  description: Scan staged changes for Japanese SaaS API keys (kintone, Chatwork, LINE, Backlog, freee, SmartHR, PAY.JP, Sakura Cloud) and checksum-verified Japanese PII (My Number, Driver's License, JCB).
+  entry: jpleaks scan --staged
+  language: rust
+  pass_filenames: false
+  stages: [pre-commit]

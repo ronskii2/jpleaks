@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --all-targets
+      - name: Verify exported gitleaks-jp.toml is up to date
+        run: |
+          cargo run -- export-gitleaks -o /tmp/gitleaks-jp.toml
+          diff -u gitleaks-jp.toml /tmp/gitleaks-jp.toml
+      - name: Dogfood jpleaks on itself
+        run: cargo run -- scan . --lang en

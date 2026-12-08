@@ -1,0 +1,21 @@
+[package]
+name = "jpleaks"
+version = "0.1.0"
+edition = "2021"
+description = "Fast offline secret and Japanese PII scanner for Japanese SaaS APIs, My Number, and Gitleaks rule generation"
+license = "MIT OR Apache-2.0"
+keywords = ["security", "secrets", "japan", "pii", "gitleaks"]
+categories = ["command-line-utilities", "development-tools"]
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+colored = "2.1"
+ignore = "0.4"
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,25 @@
+# jpleaks
+
+> Fast, 100% offline secret & Japanese PII scanner in Rust, plus a drop-in `gitleaks-jp.toml` ruleset extending Gitleaks defaults. Catches leaked Japanese SaaS/payment/cloud credentials (kintone, Chatwork, LINE Messaging API, Backlog, freee, SmartHR, MoneyForward, PAY.JP, PayPay OPA, Rakuten RMS, GMO-PG, KOMOJU, EC-CUBE, Sakura Cloud, microCMS, Sansan, Qiita, esa.io, DocBase, Yahoo! JAPAN) and checksum-verified Japanese PII (My Number Mod-11, Driver's License Prefecture + Mod-11, Basic Pension Number, JCB BIN + Luhn, opt-in Corporate Number Mod-9) with full-width Japanese digit normalization (`０-９`) and bilingual (`--lang ja` / `--lang en`) revocation guidance.
+
+Install: download a prebuilt binary from GitHub Releases, run `cargo install --git https://github.com/ronskii2/jpleaks`, or pass `gitleaks-jp.toml` directly to `gitleaks detect --config gitleaks-jp.toml`.
+All CLI commands are non-interactive with deterministic exit codes (`0` clean, `1` leaks found, `2` error) and machine-readable `--format json` / `--format sarif` output. Secrets are redacted by default (`cJrA****oysX`).
+
+## Agent Setup Skill
+
+- [jpleaks Setup Skill](https://raw.githubusercontent.com/ronskii2/jpleaks/main/skills/jpleaks/SKILL.md): Step-by-step non-interactive procedure for AI coding agents (Claude Code, Codex, Cursor) to scan a repository, wire `jpleaks` into `pre-commit` / GitHub Actions or Gitleaks, and triage findings without printing raw credentials.
+
+## Documentation
+
+- [README (English)](https://raw.githubusercontent.com/ronskii2/jpleaks/main/README.md): Overview, install, measured comparison vs default Gitleaks, 5-repo OSS benchmark, CLI commands, AI agent setup prompt, and honest boundaries.
+- [README (Japanese / 日本語)](https://raw.githubusercontent.com/ronskii2/jpleaks/main/README.ja.md): Full Japanese documentation for DevSecOps teams in Japan.
+- [Gitleaks Japanese Ruleset](https://raw.githubusercontent.com/ronskii2/jpleaks/main/gitleaks-jp.toml): Drop-in Gitleaks configuration (`[extend] useDefault = true`) generated from the same verified rule catalog.
+- [Security Policy](https://raw.githubusercontent.com/ronskii2/jpleaks/main/SECURITY.md): Offline threat model, default redaction guarantees, and vulnerability reporting.
+- [Contributing Guide](https://raw.githubusercontent.com/ronskii2/jpleaks/main/CONTRIBUTING.md): How to add new Japanese SaaS rules with official docs verification and regression tests.
+- [Changelog](https://raw.githubusercontent.com/ronskii2/jpleaks/main/CHANGELOG.md): Release history.
+
+## CLI Quick Reference
+
+- `jpleaks scan [PATH|-] [--staged] [--git-history] [--format text|json|sarif] [--lang auto|ja|en] [--strict-pii] [--include-public-id] [--include-hidden] [--no-redact] [--no-exit-code]`
+- `jpleaks rules [--lang auto|ja|en]`
+- `jpleaks export-gitleaks [-o gitleaks-jp.toml]`

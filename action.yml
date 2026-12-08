@@ -1,0 +1,60 @@
+name: "jpleaks — Japanese Secret & PII Scanner"
+description: "Scan repositories for leaked Japanese SaaS API keys (kintone, Chatwork, LINE, Backlog, freee, SmartHR, PAY.JP, Sakura Cloud, microCMS) and checksum-verified Japanese PII (My Number, Driver's License, JCB)."
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  path:
+    description: "Path to scan"
+    required: false
+    default: "."
+  lang:
+    description: "Output language (en or ja)"
+    required: false
+    default: "ja"
+  format:
+    description: "Output format (text, json, or sarif)"
+    required: false
+    default: "text"
+  sarif-file:
+    description: "Optional file path to write SARIF 2.1.0 report for GitHub Code Scanning"
+    required: false
+    default: ""
+  git-history:
+    description: "Scan git commit history instead of working tree"
+    required: false
+    default: "false"
+  strict-pii:
+    description: "Enable bare 12-digit Mod-11 My Number detection (for CSV/SQL dumps & logs)"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build jpleaks
+      shell: bash
+      run: cargo build --release --manifest-path "${{ github.action_path }}/Cargo.toml"
+
+    - name: Run jpleaks
+      shell: bash
+      run: |
+        BIN="${{ github.action_path }}/target/release/jpleaks"
+        ARGS=(scan "${{ inputs.path }}" --lang "${{ inputs.lang }}")
+        if [ "${{ inputs.git-history }}" = "true" ]; then
+          ARGS+=(--git-history)
+        fi
+        if [ "${{ inputs.strict-pii }}" = "true" ]; then
+          ARGS+=(--strict-pii)
+        fi
+        if [ -n "${{ inputs.sarif-file }}" ]; then
+          set +e
+          "$BIN" "${ARGS[@]}" --format sarif > "${{ inputs.sarif-file }}"
+          CODE=$?
+          set -e
+          "$BIN" "${ARGS[@]}" --format text --no-exit-code
+          exit $CODE
+        else
+          "$BIN" "${ARGS[@]}" --format "${{ inputs.format }}"
+        fi
