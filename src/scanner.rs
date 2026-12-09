@@ -1,7 +1,9 @@
+use std::borrow::Cow;
 use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
 
+use encoding_rs::{EUC_JP, SHIFT_JIS};
 use ignore::WalkBuilder;
 use serde::Serialize;
 
@@ -63,6 +65,23 @@ fn has_inline_allow(line: &str) -> bool {
     line.contains("jpleaks:allow") || line.contains("gitleaks:allow")
 }
 
+/// Decode file bytes supporting UTF-8 (fast path) and legacy Japanese encodings
+/// (Shift-JIS / CP932 and EUC-JP) commonly found in Windows CSV exports and older Japanese apps.
+pub fn decode_japanese_aware(bytes: &[u8]) -> Cow<'_, str> {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return Cow::Borrowed(s);
+    }
+    let (sjis, _, sjis_had_errors) = SHIFT_JIS.decode(bytes);
+    if !sjis_had_errors {
+        return sjis;
+    }
+    let (euc, _, euc_had_errors) = EUC_JP.decode(bytes);
+    if !euc_had_errors {
+        return euc;
+    }
+    sjis
+}
+
 /// Scan an in-memory text buffer line by line.
 pub fn scan_text(
     text: &str,
@@ -76,7 +95,7 @@ pub fn scan_text(
 
     for (idx, raw_line) in text.lines().enumerate() {
         line_count += 1;
-        if raw_line.is_empty() || raw_line.len() > 16_384 || has_inline_allow(raw_line) {
+        if raw_line.is_empty() || raw_line.len() > 524_288 || has_inline_allow(raw_line) {
             continue;
         }
 
@@ -228,7 +247,7 @@ fn scan_single_file(
     if is_binary(&bytes) {
         return Ok(());
     }
-    let text = String::from_utf8_lossy(&bytes);
+    let text = decode_japanese_aware(&bytes);
     let label = path.to_string_lossy().to_string();
     let lines = scan_text(&text, &label, None, rules, opts, findings);
     stats.files_scanned += 1;
@@ -243,7 +262,7 @@ pub fn scan_stdin(
 ) -> io::Result<(Vec<Finding>, ScanStats)> {
     let mut buf = Vec::new();
     io::stdin().read_to_end(&mut buf)?;
-    let text = String::from_utf8_lossy(&buf);
+    let text = decode_japanese_aware(&buf);
     let mut findings = Vec::new();
     let lines = scan_text(&text, "<stdin>", None, rules, opts, &mut findings);
     let stats = ScanStats {

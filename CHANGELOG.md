@@ -2,6 +2,14 @@
 
 All notable changes to `jpleaks` are documented in this file.
 
+## [0.1.1] - 2026-12-09
+
+### Fixed
+- **Legacy Japanese encodings (Shift-JIS / CP932 & EUC-JP):** Automatically decodes non-UTF-8 Shift-JIS and EUC-JP CSV exports and logs so Japanese PII keywords (`マイナンバー`, `運転免許証番号`, `基礎年金番号`) are detected instead of turning into U+FFFD replacement characters.
+- **False positives on code/env references:** Filtered out shell/template variables (`$GMO_SHOP_PASS`, `${VAR}`), dotted env/config expressions (`process.env.FREEE_OAUTH_CLIENT_SECRET_PROD`, `config.smarthr_token`), and plain digit-less `snake_case`/`SCREAMING_SNAKE_CASE` identifiers (`get_shop_pass`).
+- **`.jpleaksignore` in Git modes:** `--staged` and `--git-history` now honor `.jpleaksignore` consistently with filesystem scans.
+- **Long single-line JSON/SQL dumps:** Raised per-line scan ceiling from 16 KiB to 512 KiB so single-line structured logs and SQL `INSERT` dumps are no longer silently skipped.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

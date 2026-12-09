@@ -113,7 +113,73 @@ pub fn is_placeholder(secret: &str) -> bool {
     }
 
     // Common sequential patterns like "0123456789" or "1234567890"
-    lower.contains("0123456789") || lower.contains("1234567890")
+    if lower.contains("0123456789") || lower.contains("1234567890") {
+        return true;
+    }
+
+    // Code / environment-variable / template references rather than hardcoded secret literals
+    if looks_like_code_reference(secret) {
+        return true;
+    }
+
+    false
+}
+
+/// Detect code expressions, environment variable references, and plain identifier names
+/// that frequently appear on the right-hand side of `key = ...` assignments in real source code.
+pub fn looks_like_code_reference(secret: &str) -> bool {
+    let trimmed = secret.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    // Shell/template variable expansion: $VAR, ${VAR}, %VAR%, {{var}}, <VAR>
+    if trimmed.starts_with('$')
+        || trimmed.starts_with('%')
+        || trimmed.starts_with('<')
+        || trimmed.starts_with('{')
+    {
+        return true;
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    const CODE_PREFIXES: &[&str] = &[
+        "process.env.",
+        "env.",
+        "os.env",
+        "os.getenv",
+        "std::env",
+        "config.",
+        "settings.",
+        "secrets.",
+        "vault.",
+        "params.",
+        "req.",
+        "ctx.",
+        "this.",
+        "self.",
+    ];
+    if CODE_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+        return true;
+    }
+
+    // Plain snake_case or SCREAMING_SNAKE_CASE identifier with no digits (e.g., `get_shop_pass`, `FREEE_CLIENT_SECRET_PROD`)
+    // Real random tokens/secrets do not consist purely of English-style underscore-separated letters without digits.
+    let has_digit = trimmed.chars().any(|c| c.is_ascii_digit());
+    let has_underscore = trimmed.contains('_');
+    if !has_digit && has_underscore {
+        let all_lower_id = trimmed.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        let all_upper_id = trimmed.chars().all(|c| c.is_ascii_uppercase() || c == '_');
+        if all_lower_id || all_upper_id {
+            return true;
+        }
+    }
+
+    // Dotted property chain with no digits (e.g. `app.config.shop_pass`)
+    !has_digit
+        && trimmed.contains('.')
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphabetic() || c == '.' || c == '_')
 }
 
 /// Official Japanese My Number (個人番号 / マイナンバー) 12-digit Modulo-11 check digit.

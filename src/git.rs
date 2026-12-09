@@ -2,8 +2,20 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+
 use crate::rules::CompiledRule;
-use crate::scanner::{scan_text, Finding, ScanOptions, ScanStats};
+use crate::scanner::{decode_japanese_aware, scan_text, Finding, ScanOptions, ScanStats};
+
+fn load_jpleaksignore(repo: &Path) -> Option<Gitignore> {
+    let ignore_file = repo.join(".jpleaksignore");
+    if !ignore_file.is_file() {
+        return None;
+    }
+    let mut builder = GitignoreBuilder::new(repo);
+    let _ = builder.add(ignore_file);
+    builder.build().ok()
+}
 
 /// Scan staged git changes (`git diff --cached -U0`) for pre-commit protection.
 pub fn scan_staged(
@@ -25,8 +37,9 @@ pub fn scan_staged(
         )));
     }
 
-    let diff = String::from_utf8_lossy(&output.stdout);
-    Ok(parse_and_scan_diff(&diff, None, rules, opts))
+    let diff = decode_japanese_aware(&output.stdout);
+    let ign = load_jpleaksignore(repo);
+    Ok(parse_and_scan_diff(&diff, None, ign.as_ref(), rules, opts))
 }
 
 /// Scan git commit history (`git log -p -U0`) for leaked secrets & Japanese PII.
@@ -57,13 +70,15 @@ pub fn scan_git_history(
         )));
     }
 
-    let log = String::from_utf8_lossy(&output.stdout);
-    Ok(parse_and_scan_diff(&log, None, rules, opts))
+    let log = decode_japanese_aware(&output.stdout);
+    let ign = load_jpleaksignore(repo);
+    Ok(parse_and_scan_diff(&log, None, ign.as_ref(), rules, opts))
 }
 
 fn parse_and_scan_diff(
     diff: &str,
     default_commit: Option<&str>,
+    ign: Option<&Gitignore>,
     rules: &[CompiledRule],
     opts: &ScanOptions,
 ) -> (Vec<Finding>, ScanStats) {
@@ -71,6 +86,7 @@ fn parse_and_scan_diff(
     let mut stats = ScanStats::default();
     let mut current_commit: Option<String> = default_commit.map(|s| s.to_string());
     let mut current_file = String::from("<diff>");
+    let mut current_ignored = false;
     let mut current_line: usize = 0;
     let mut seen_files = std::collections::HashSet::new();
 
@@ -81,7 +97,12 @@ fn parse_and_scan_diff(
         }
         if let Some(path) = raw.strip_prefix("+++ b/") {
             current_file = path.to_string();
-            seen_files.insert(current_file.clone());
+            current_ignored = ign
+                .map(|g| g.matched(&current_file, false).is_ignore())
+                .unwrap_or(false);
+            if !current_ignored {
+                seen_files.insert(current_file.clone());
+            }
             continue;
         }
         if raw.starts_with("@@ ") {
@@ -100,20 +121,22 @@ fn parse_and_scan_diff(
             if raw.starts_with("+++") {
                 continue;
             }
-            let before = findings.len();
-            scan_text(
-                added,
-                &current_file,
-                current_commit.as_deref(),
-                rules,
-                opts,
-                &mut findings,
-            );
-            for f in &mut findings[before..] {
-                f.line = current_line.max(1);
+            if !current_ignored {
+                let before = findings.len();
+                scan_text(
+                    added,
+                    &current_file,
+                    current_commit.as_deref(),
+                    rules,
+                    opts,
+                    &mut findings,
+                );
+                for f in &mut findings[before..] {
+                    f.line = current_line.max(1);
+                }
+                stats.lines_scanned += 1;
+                stats.bytes_scanned += added.len() as u64;
             }
-            stats.lines_scanned += 1;
-            stats.bytes_scanned += added.len() as u64;
             current_line += 1;
         }
     }
